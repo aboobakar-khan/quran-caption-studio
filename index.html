@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ayah Studio — Quran recitation caption studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ctext y=%2226%22 x=%224%22 font-size=%2226%22 fill=%22%23d9b26a%22%3E%DB%9E%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="fonts/fonts.css" />
+<link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+<div id="app">
+
+  <header class="topbar">
+    <div class="logo"><span class="mark">۞</span><span>Ayah Studio</span></div>
+    <div class="file-name" id="fileName">No video loaded</div>
+    <div class="grow"></div>
+    <label class="field">
+      <span>Aspect</span>
+      <select id="aspectSel">
+        <option value="9:16" selected>9:16 reel</option>
+        <option value="4:5">4:5 feed</option>
+        <option value="1:1">1:1 square</option>
+        <option value="16:9">16:9 wide</option>
+      </select>
+    </label>
+    <label class="field">
+      <span>Size</span>
+      <select id="resSel">
+        <option value="1080" selected>1080</option>
+        <option value="720">720</option>
+        <option value="1440">1440</option>
+      </select>
+    </label>
+    <button class="btn" id="btnOpen">Open video</button>
+    <button class="btn primary" id="btnExportTop">Export</button>
+  </header>
+
+  <div class="workspace">
+
+    <section class="left">
+      <div class="stage" id="stage">
+        <canvas id="preview"></canvas>
+        <div class="empty" id="emptyHint">
+          <div class="empty-inner">
+            <div class="empty-glyph">۞</div>
+            <p>Drop a Quran recitation video here</p>
+            <p class="dim">Everything runs in your browser. Nothing is uploaded.</p>
+            <button class="btn primary" id="btnOpen2">Choose a file</button>
+          </div>
+        </div>
+        <div class="stage-badge" id="stageBadge"></div>
+      </div>
+
+      <div class="transport">
+        <button class="icon-btn" id="btnPlay" title="Play / pause (space)">▶</button>
+        <span class="time" id="timeLabel">0:00.0 / 0:00.0</span>
+        <input type="range" id="scrub" min="0" max="1000" value="0" step="1" />
+        <label class="chk"><input type="checkbox" id="loopSeg" /> Loop segment</label>
+        <label class="chk"><input type="checkbox" id="muteChk" /> Mute</label>
+      </div>
+
+      <div class="timeline" id="timeline">
+        <div class="tl-ruler" id="tlRuler"></div>
+        <div class="tl-track" id="tlTrack"></div>
+        <div class="tl-playhead" id="tlPlayhead"></div>
+      </div>
+
+      <div class="tl-actions">
+        <button class="btn sm" id="btnAddSeg">+ Ayah at playhead</button>
+        <button class="btn sm" id="btnSplit">Split segment</button>
+        <button class="btn sm" id="btnDeleteSeg">Delete</button>
+        <div class="grow"></div>
+        <span class="dim" id="segCount">0 segments</span>
+      </div>
+    </section>
+
+    <aside class="right">
+      <nav class="tabs" id="tabs">
+        <button class="tab active" data-tab="detect">Detect</button>
+        <button class="tab" data-tab="ayah">Ayah</button>
+        <button class="tab" data-tab="style">Styles</button>
+        <button class="tab" data-tab="text">Type</button>
+        <button class="tab" data-tab="look">Look</button>
+        <button class="tab" data-tab="export">Export</button>
+      </nav>
+
+      <div class="panels">
+
+        <!-- DETECT -->
+        <div class="panel active" data-panel="detect">
+          <div class="card">
+            <h3>1 · Auto-detect the ayah</h3>
+            <p class="hint">Speech recognition runs in this tab. Clean recitation detects well; heavy tajweed, echo or music can slip. You can always correct any ayah by hand.</p>
+            <div class="row">
+              <button class="btn primary" id="btnDetect">Detect ayahs</button>
+              <button class="btn" id="btnDetectStop" disabled>Stop</button>
+            </div>
+            <div class="engine-pick">
+              <label class="radio"><input type="radio" name="engine" value="whisper" checked /> <span>Whisper (in-browser model)</span></label>
+              <label class="radio"><input type="radio" name="engine" value="live" /> <span>Live listen (microphone)</span></label>
+            </div>
+            <label class="field wide">
+              <span>Whisper model</span>
+              <select id="modelSel">
+                <option value="onnx-community/whisper-base">base — balanced (≈145 MB first run)</option>
+                <option value="onnx-community/whisper-tiny">tiny — fastest (≈75 MB first run)</option>
+                <option value="onnx-community/whisper-small">small — most accurate (≈480 MB first run)</option>
+              </select>
+            </label>
+            <div class="progress"><div class="bar" id="detectBar"></div></div>
+            <div class="log" id="detectLog"></div>
+          </div>
+
+          <div class="card">
+            <h3>2 · Or align by surah</h3>
+            <p class="hint">Pick the surah and the app finds the pauses in the recitation, then lays the ayahs over them in order. Fastest reliable route when you already know the surah.</p>
+            <div class="row">
+              <select id="surahSel" class="grow"></select>
+            </div>
+            <div class="row">
+              <label class="field"><span>Start ayah</span><input type="number" id="startAyah" value="1" min="1" /></label>
+              <label class="field"><span>Count</span><input type="number" id="ayahCount" value="0" min="0" placeholder="auto" /></label>
+            </div>
+            <div class="row">
+              <button class="btn primary" id="btnAlignSurah">Segment &amp; align</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>3 · Or paste a transcript</h3>
+            <p class="hint">Paste what is recited (Arabic, or a transcript from any source). The app matches it to ayahs and spreads them across the video.</p>
+            <textarea id="transcriptBox" rows="5" placeholder="Paste recitation text here…"></textarea>
+            <div class="row">
+              <button class="btn" id="btnAlignText">Align transcript</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- AYAH -->
+        <div class="panel" data-panel="ayah">
+          <div class="card">
+            <h3>Find an ayah</h3>
+            <input type="search" id="ayahSearch" placeholder="Search Arabic, English, Urdu — or 55:3" />
+            <div class="chips" id="surahChips"></div>
+            <div class="results" id="ayahResults"></div>
+          </div>
+          <div class="card" id="segEditor">
+            <h3>Selected segment</h3>
+            <p class="hint" id="segEditorHint">Nothing selected. Click a segment on the timeline, or add one at the playhead.</p>
+            <div id="segEditorBody" class="hidden">
+              <div class="seg-title" id="segTitle">—</div>
+              <div class="row">
+                <label class="field"><span>Start</span><input type="number" step="0.05" id="segStart" /></label>
+                <label class="field"><span>End</span><input type="number" step="0.05" id="segEnd" /></label>
+              </div>
+              <div class="row">
+                <button class="btn sm" id="btnSetStart">Start = playhead</button>
+                <button class="btn sm" id="btnSetEnd">End = playhead</button>
+              </div>
+              <div class="row">
+                <button class="btn sm" id="btnPrevAyah">← previous ayah</button>
+                <button class="btn sm" id="btnNextAyah">next ayah →</button>
+              </div>
+              <div class="row">
+                <button class="btn sm" id="btnExtendNext">Extend to next segment</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- STYLES -->
+        <div class="panel" data-panel="style">
+          <div class="card tight">
+            <div class="seg-toggle" id="styleCats">
+              <button class="on" data-cat="ar">Arabic</button>
+              <button data-cat="bi">Bilingual</button>
+              <button data-cat="en">English</button>
+              <button data-cat="ur">Urdu</button>
+            </div>
+            <div class="hint" id="styleCount"></div>
+          </div>
+          <div class="style-grid" id="styleGrid"></div>
+        </div>
+
+        <!-- TEXT -->
+        <div class="panel" data-panel="text">
+          <div class="card">
+            <h3>Arabic script</h3>
+            <label class="field wide"><span>Text edition</span>
+              <select id="editionSel">
+                <option value="uthmani">Uthmani (full Quranic marks)</option>
+                <option value="simple">Imlaei (plain harakat)</option>
+              </select>
+            </label>
+            <p class="hint">Display fonts (Kufi, Ruqaa) have no Quranic pause marks, so they read better on the plain edition.</p>
+          </div>
+          <div class="card">
+            <h3>Typography</h3>
+            <div id="typeControls"></div>
+          </div>
+          <div class="card">
+            <h3>Animation</h3>
+            <div id="animControls"></div>
+          </div>
+        </div>
+
+        <!-- LOOK -->
+        <div class="panel" data-panel="look">
+          <div class="card tight">
+            <h3>Colour look</h3>
+            <div class="look-grid" id="lookGrid"></div>
+          </div>
+          <div class="card">
+            <h3>Finish</h3>
+            <div id="lookControls"></div>
+          </div>
+        </div>
+
+        <!-- EXPORT -->
+        <div class="panel" data-panel="export">
+          <div class="card">
+            <h3>Export</h3>
+            <label class="field wide"><span>Format</span>
+              <select id="formatSel">
+                <option value="mp4">MP4 · H.264 (best for Instagram)</option>
+                <option value="webm">WebM · VP9 (fallback)</option>
+              </select>
+            </label>
+            <label class="field wide"><span>Quality</span>
+              <select id="qualitySel">
+                <option value="high" selected>High — 18 Mbps</option>
+                <option value="max">Max — 28 Mbps</option>
+                <option value="standard">Standard — 10 Mbps</option>
+              </select>
+            </label>
+            <label class="field wide"><span>Frame rate</span>
+              <select id="fpsSel">
+                <option value="30" selected>30 fps</option>
+                <option value="60">60 fps</option>
+              </select>
+            </label>
+            <div class="row">
+              <button class="btn primary" id="btnExport">Render video</button>
+              <button class="btn" id="btnStill">Save still frame</button>
+            </div>
+            <div class="progress"><div class="bar" id="exportBar"></div></div>
+            <div class="log" id="exportLog"></div>
+            <div id="exportResult"></div>
+          </div>
+          <div class="card">
+            <h3>Project</h3>
+            <div class="row">
+              <button class="btn sm" id="btnSaveProject">Save project (.json)</button>
+              <button class="btn sm" id="btnLoadProject">Load project</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept="video/*" hidden />
+<input type="file" id="projectInput" accept=".json,application/json" hidden />
+<div id="toast" class="toast"></div>
+<div id="modal" class="modal hidden"><div class="modal-inner" id="modalInner"></div></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
