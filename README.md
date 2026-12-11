@@ -1,10 +1,3 @@
-# Quran Caption Studio
-
-**Live:** https://aboobakar-khan.github.io/quran-caption-studio/
-
-Runs entirely in the browser (Chrome/Edge recommended: WebCodecs gives true 1080x1920 MP4;
-Safari/Firefox fall back to WebM via MediaRecorder). No server, no API keys, no uploads leave the machine.
-
 # Ayah Studio
 
 A caption studio for Quran recitation reels. Upload a recitation video, let the browser

@@ -91,7 +91,7 @@
         <div class="panel active" data-panel="detect">
           <div class="card">
             <h3>1 · Auto-detect the ayah</h3>
-            <p class="hint">Speech recognition runs in this tab. Clean recitation detects well; heavy tajweed, echo or music can slip. You can always correct any ayah by hand.</p>
+            <p class="hint">Speech recognition runs on a background thread in this tab, so the editor stays responsive. Clean recitation detects well; heavy tajweed, echo or music can slip. You can always correct any ayah by hand.</p>
             <div class="row">
               <button class="btn primary" id="btnDetect">Detect ayahs</button>
               <button class="btn" id="btnDetectStop" disabled>Stop</button>
@@ -101,14 +101,15 @@
               <label class="radio"><input type="radio" name="engine" value="live" /> <span>Live listen (microphone)</span></label>
             </div>
             <label class="field wide">
-              <span>Whisper model</span>
+              <span>Whisper model <em class="engine-tag" id="backendTag">—</em></span>
               <select id="modelSel">
+                <option value="onnx-community/whisper-tiny">tiny — fast (≈75 MB first run)</option>
                 <option value="onnx-community/whisper-base">base — balanced (≈145 MB first run)</option>
-                <option value="onnx-community/whisper-tiny">tiny — fastest (≈75 MB first run)</option>
                 <option value="onnx-community/whisper-small">small — most accurate (≈480 MB first run)</option>
               </select>
             </label>
             <div class="progress"><div class="bar" id="detectBar"></div></div>
+            <div class="stage-line" id="detectStage"></div>
             <div class="log" id="detectLog"></div>
           </div>
 

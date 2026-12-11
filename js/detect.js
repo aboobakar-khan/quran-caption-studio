@@ -165,41 +165,51 @@ export function matchChunksToAyahs(chunks) {
   return results;
 }
 
-/* ---------------- Whisper (transformers.js, in-browser) ---------------- */
+/* ---------------- Whisper (transformers.js, in a worker) ---------------- */
 
-let whisperPipe = null;
-let whisperModelId = null;
+let worker = null;
+let workerModel = null;
 
-export async function loadWhisper(modelId, onStatus) {
-  if (whisperPipe && whisperModelId === modelId) return whisperPipe;
-  const mod = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.5');
-  mod.env.allowLocalModels = false;
-  if (onStatus) onStatus('loading runtime');
-  whisperPipe = await mod.pipeline('automatic-speech-recognition', modelId, {
-    dtype: 'q8',
-    device: 'wasm',
-    progress_callback: (p) => {
-      if (onStatus && p && p.status === 'progress' && p.file) {
-        onStatus(`downloading ${p.file} ${Math.round(p.progress || 0)}%`);
-      }
-    },
-  });
-  whisperModelId = modelId;
-  return whisperPipe;
+function ensureWorker() {
+  if (!worker) {
+    worker = new Worker(new URL('./whisper-worker.js', import.meta.url), { type: 'module' });
+  }
+  return worker;
 }
 
-export async function transcribeWhisper(audioBuffer, { model, onStatus, onProgress } = {}) {
-  const pipe = await loadWhisper(model, onStatus);
-  if (onStatus) onStatus('resampling audio');
+/** Hard stop: the worker is killed, so nothing is left chewing the CPU. */
+export function stopWhisper() {
+  if (worker) worker.terminate();
+  worker = null;
+  workerModel = null;
+}
+
+/**
+ * Transcribe a clip with Whisper on a worker thread.
+ * Progress is 0..1 across two stages: model download (0-0.45) and decoding (0.45-1).
+ */
+export async function transcribeWhisper(audioBuffer, { model, onStatus, onProgress, onBackend } = {}) {
+  if (onStatus) onStatus('preparing audio (16 kHz mono)');
   const pcm = await resample(audioBuffer, 16000);
-  if (onStatus) onStatus('transcribing (this is the slow part)');
-  const out = await pipe(pcm, {
-    language: 'ar',
-    task: 'transcribe',
-    chunk_length_s: 30,
-    stride_length_s: 5,
-    return_timestamps: true,
-    callback_function: onProgress,
+  if (workerModel && workerModel !== model) stopWhisper();
+  const w = ensureWorker();
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => {
+      const d = e.data || {};
+      if (d.type === 'status') { onStatus && onStatus(d.text); return; }
+      if (d.type === 'backend') { onBackend && onBackend(d.device); onStatus && onStatus('running on ' + d.device); return; }
+      if (d.type === 'download') {
+        const pct = d.pct || 0;
+        const size = d.totalMB ? ` (${d.loadedMB.toFixed(0)}/${d.totalMB.toFixed(0)} MB)` : '';
+        onStatus && onStatus(`downloading ${d.file} ${Math.round(pct * 100)}%${size}`);
+        onProgress && onProgress(pct * 0.45);
+        return;
+      }
+      if (d.type === 'progress') { onProgress && onProgress(0.45 + (d.pct || 0) * 0.55); return; }
+      if (d.type === 'result') { workerModel = model; resolve(d); return; }
+      if (d.type === 'error') { reject(new Error(d.message || 'transcription failed')); }
+    };
+    w.onerror = (ev) => reject(new Error(ev.message || 'speech worker failed'));
+    w.postMessage({ type: 'transcribe', model, pcm }, [pcm.buffer]);
   });
-  return out;
 }

@@ -4,7 +4,7 @@ import { Quran } from './quran.js';
 import { PRESETS, LOOKS, FONTS, ANIMS, MARKERS, LIMITED_MARK_FONTS } from './styles.js';
 import { Renderer } from './render.js';
 import {
-  decodeAudio, segmentBySilence, distributeAyahs, detectFromChunks,
+  decodeAudio, segmentBySilence, distributeAyahs, detectFromChunks, stopWhisper,
   detectFromText, transcribeWhisper,
 } from './detect.js';
 import { exportMP4, exportWebM, downloadBlob } from './export.js';
@@ -128,6 +128,7 @@ function renderAt(t) {
 }
 
 function loop() {
+  if (state.detecting) { rafId = requestAnimationFrame(loop); return; }
   renderAt(videoEl.currentTime || 0);
   updatePlayhead();
   $('#timeLabel').textContent = `${fmt(videoEl.currentTime || 0)} / ${fmt(state.duration)}`;
@@ -580,16 +581,40 @@ async function runDetection() {
   $('#btnDetectStop').disabled = false;
   logEl.innerHTML = '';
   const model = $('#modelSel').value;
+  const wasPlaying = !videoEl.paused;
+  if (wasPlaying) videoEl.pause();
+  const t0 = performance.now();
+  const stageEl = $('#detectStage');
+  const barEl = $('#detectBar');
+  let stageLabel = 'starting';
+  const tick = setInterval(() => {
+    const secs = ((performance.now() - t0) / 1000).toFixed(0);
+    if (stageEl) stageEl.textContent = `${stageLabel} · ${secs}s`;
+  }, 250);
+  const setStage = (label) => { stageLabel = label; if (stageEl) stageEl.textContent = `${label} · 0s`; };
   try {
-    log(logEl, `engine: whisper · ${model.split('/')[1]}`);
+    log(logEl, `engine: whisper · ${model.split('/').pop()} · worker thread`);
     const out = await transcribeWhisper(state.audioBuffer, {
       model,
-      onStatus: (s) => log(logEl, s),
-      onProgress: (x) => { if (typeof x === 'number') setDetectProgress(x); },
+      onStatus: (s) => {
+        log(logEl, s);
+        if (/^downloading/.test(s)) { setStage('downloading the model'); barEl.classList.remove('indeterminate'); }
+        else if (/^transcribing/.test(s)) { setStage('transcribing'); barEl.classList.add('indeterminate'); }
+        else if (/^preparing/.test(s)) setStage('preparing audio');
+        else if (/^loading/.test(s)) setStage('loading the model');
+      },
+      onProgress: (x) => {
+        if (typeof x !== 'number') return;
+        if (x > 0.44) barEl.classList.remove('indeterminate');
+        setDetectProgress(x);
+      },
+      onBackend: (d) => { const el = $('#backendTag'); if (el) el.textContent = d; },
     });
     setDetectProgress(1);
+    barEl.classList.remove('indeterminate');
+    setStage('placing ayahs');
     const chunks = out.chunks && out.chunks.length
-      ? out.chunks.map((c) => ({ start: c.timestamp[0] ?? 0, end: c.timestamp[1] ?? (c.timestamp[0] ?? 0) + 3, text: c.text }))
+      ? out.chunks.map((c) => ({ start: c.start ?? 0, end: c.end ?? (c.start ?? 0) + 3, text: c.text }))
       : [{ start: 0, end: state.duration, text: out.text }];
     log(logEl, `heard ${chunks.length} phrase(s)`);
     if (out.text) log(logEl, `text: ${out.text.slice(0, 180)}${out.text.length > 180 ? '…' : ''}`);
@@ -605,6 +630,7 @@ async function runDetection() {
       const placed = distributeAyahs(range.ayahs, units, state.duration);
       replaceSegments(placed.map((p) => ({ s: p.ayah.s, v: p.ayah.v, start: p.start, end: p.end })));
       log(logEl, `placed ${range.ayahs.length} ayah(s): ${range.ayahs.map((a) => `${a.s}:${a.v}`).join(', ')}`);
+      log(logEl, `done in ${((performance.now() - t0) / 1000).toFixed(1)}s on ${out.device || 'wasm'}`);
       toast(`${range.ayahs.length} ayahs placed`);
     }
   } catch (e) {
@@ -612,8 +638,12 @@ async function runDetection() {
     toast('Detection failed: ' + e.message);
   } finally {
     state.detecting = false;
+    clearInterval(tick);
+    if (stageEl) stageEl.textContent = '';
+    barEl.classList.remove('indeterminate');
     $('#btnDetect').disabled = false;
     $('#btnDetectStop').disabled = true;
+    renderAt(videoEl.currentTime || 0);
   }
 }
 
@@ -863,7 +893,18 @@ function initEvents() {
 
   $('#ayahSearch').addEventListener('input', (e) => runSearch(e.target.value));
   $('#btnDetect').addEventListener('click', runDetection);
-  $('#btnDetectStop').addEventListener('click', () => { state.stopFlag = true; stopLive(); });
+  $('#btnDetectStop').addEventListener('click', () => {
+    state.stopFlag = true;
+    stopLive();
+    stopWhisper();
+    if (state.detecting) {
+      state.detecting = false;
+      $('#btnDetect').disabled = false;
+      $('#btnDetectStop').disabled = true;
+      log($('#detectLog'), 'stopped', 'bad');
+      toast('Detection stopped');
+    }
+  });
   $('#btnAlignSurah').addEventListener('click', runSurahAlign);
   $('#btnAlignText').addEventListener('click', runTranscriptAlign);
 
